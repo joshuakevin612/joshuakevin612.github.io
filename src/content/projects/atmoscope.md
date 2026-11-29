@@ -1,16 +1,16 @@
 ---
-title: Monsoon
+title: Atmoscope
 summary: "A weather analytics dashboard for 30 Indian cities, with trends, anomaly flags and reviewed citizen reports."
 year: 2026
 role: "Solo developer"
 stack: ["Python", "FastAPI", "PostgreSQL", "SQLAlchemy", "pandas", "React", "GSAP"]
-cover: ./monsoon-hero.webp
-shot: ./monsoon.webp
+cover: ./atmoscope-hero.webp
+shot: ./atmoscope.webp
 repo: "https://github.com/joshuakevin612/weather_bda"
 order: 8
 ---
 
-Monsoon is a weather big-data dashboard. It shows observations and trends, compares locations, and lets the public submit weather reports that staff review.
+Atmoscope is a weather big-data dashboard. It shows observations and trends, compares locations, and lets the public submit weather reports that staff review.
 
 ## The problem
 

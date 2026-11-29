@@ -5,6 +5,8 @@ import sitemap from '@astrojs/sitemap';
 export default defineConfig({
   site: 'https://joshuakevin612.github.io',
   trailingSlash: 'always',
+  // The weather project was renamed; keep its old address working.
+  redirects: { '/projects/monsoon/': '/projects/atmoscope/' },
   integrations: [sitemap({ filter: (page) => !page.endsWith('/404/') })],
   devToolbar: { enabled: false },
 });
