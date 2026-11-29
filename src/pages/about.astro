@@ -1,7 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-const skills = ['Python', 'FastAPI', 'TypeScript', 'React', 'Next.js', 'PostgreSQL', 'PyTorch', 'Docker', 'WebSockets', 'Three.js'];
+const skills = ['Python', 'FastAPI', 'Go', 'TypeScript', 'JavaScript', 'React', 'Next.js', 'PostgreSQL', 'Redis', 'PyTorch', 'scikit-learn', 'Docker', 'WebSockets', 'Three.js'];
 const site = Astro.site!;
 const url = new URL('/about/', site).href;
 const jsonLd = {
@@ -24,7 +24,7 @@ const jsonLd = {
 
     <div class="prose" data-prose>
       <p>I'm Joshua Kevin, a computer science student at SRM Chennai. I learn best by building things end to end: picking a problem, working out what the software has to do, and getting it to the point where it actually runs. Most of what I know came from doing that again and again.</p>
-      <p>So far that has meant full-stack web apps, machine learning systems and operating system simulators, some built on my own and some as hackathon prototypes. I mostly work in Python and TypeScript, with FastAPI, React and Next.js on the web side and PyTorch for the ML work. I'm just starting out, and I'm looking for harder problems to learn from.</p>
+      <p>So far that has meant full-stack web apps, backend systems, machine learning projects, accessibility tools and operating system simulators, some built on my own and some as hackathon prototypes. I mostly work in Python, TypeScript and Go, with FastAPI, React and Next.js on the web side and PyTorch for the ML work. I'm just starting out, and I'm looking for harder problems to learn from.</p>
     </div>
 
     <dl class="details mono">
