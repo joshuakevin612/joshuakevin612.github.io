@@ -1,10 +1,10 @@
 import gsap from 'gsap';
 
 /** The home preloader: a slow 3D starfield behind an orbit ring that fills with real load progress. On finish the stars
- *  go to warp and an iris opens from the centre (the ring riding its edge) onto the first film frame. */
+ *  go to warp and an iris opens from the centre (the ring riding its edge) onto the first frame of the hero scene. */
 export interface Preloader {
-  /** f: 0..1 of everything being loaded; frames: film frames in memory of `total` */
-  progress(f: number, frames: number, total: number): void;
+  /** f: 0..1 of the hero scene build; label: the step now running (fonts, environment, geometry, shaders) */
+  progress(f: number, label: string): void;
   finish(): Promise<void>;
   dispose(): void;
 }
@@ -16,7 +16,7 @@ const MIN_SHOWN = 1.6; // s
 export function startPreloader(pre: HTMLElement): Preloader {
   const canvas = pre.querySelector<HTMLCanvasElement>('[data-pre-sky]');
   const countEl = pre.querySelector<HTMLElement>('[data-pre-count]');
-  const framesEl = pre.querySelector<HTMLElement>('[data-pre-frames]');
+  const stepEl = pre.querySelector<HTMLElement>('[data-pre-step]');
   const arc = pre.querySelector<SVGCircleElement>('[data-pre-arc]');
   const sat = pre.querySelector<HTMLElement>('[data-pre-sat]');
   const core = pre.querySelector<HTMLElement>('[data-pre-core]');
@@ -101,13 +101,13 @@ export function startPreloader(pre: HTMLElement): Preloader {
   pre.classList.add('is-live');
 
   return {
-    progress(fr, frames, total) {
+    progress(fr, label) {
       if (dead) return;
       goal = Math.min(0.99, Math.max(goal, fr));
       gsap.to(shown, { v: goal * 100, duration: 0.6, ease: 'power2.out', overwrite: true, onUpdate: draw });
-      // the field drifts a little faster as the film fills up
+      // the field drifts a little faster as the scene comes together
       gsap.to(fx, { speed: 0.05 + goal * 0.1, duration: 0.8, overwrite: 'auto' });
-      if (framesEl) framesEl.textContent = `${String(frames).padStart(String(total).length, '0')} / ${total}`;
+      if (stepEl && label && stepEl.textContent !== label) stepEl.textContent = label;
     },
     finish() {
       return new Promise<void>((res) => {

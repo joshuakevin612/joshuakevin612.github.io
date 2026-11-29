@@ -1,6 +1,6 @@
 # Joshua Kevin — portfolio
 
-Astro 5 + GSAP (ScrollTrigger, SplitText) + Lenis + Three.js.
+Astro 7 + GSAP (ScrollTrigger, SplitText) + Lenis + Three.js.
 
 ## Run
 
@@ -11,9 +11,10 @@ npm run build      # static output in dist/
 npm run preview
 ```
 
-Film frames live in `public/film/desktop/f_0001.webp …` (optionally `public/film/mobile/`), described by `src/data/film.json`.
-`npm run placeholder` regenerates 120 placeholder frames; `npm run frames` runs the real frame pipeline (`scripts/frames.mjs`).
-`npm run covers` regenerates placeholder project covers.
+The home hero is a live Three.js scene scrubbed by scroll, built procedurally at load (no assets to generate):
+`src/scripts/hero/timeline.ts` holds the story (beats, typing, camera keys), `hero/scene.ts` the scene, `hero/screen.ts`
+the monitor's login screen, and `src/scripts/hero.ts` the scroll mapping, captions, theme blend and preloader.
+`npm run covers` generates placeholder project covers for projects that have none.
 
 ## Adding a project
 

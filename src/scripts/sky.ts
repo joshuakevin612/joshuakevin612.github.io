@@ -2,13 +2,13 @@ import gsap from 'gsap';
 
 /** A clean night sky behind the page: a fixed canvas under all content (see `.sky` in global.css), shown only while the
  *  dark theme is on. Stars sit in three depth layers that drift gently with scroll, twinkle, and now and then a meteor
- *  crosses. It only draws while some of it can be seen (not under the pinned film, not in the light theme). */
+ *  crosses. It only draws while some of it can be seen (not under the pinned hero, not in the light theme). */
 export function initSky(reduced: boolean): (() => void) | null {
   const canvas = document.querySelector<HTMLCanvasElement>('[data-sky]');
   const ctx = canvas?.getContext('2d');
   if (!canvas || !ctx) return null;
   const html = document.documentElement;
-  const hero = document.querySelector<HTMLElement>('[data-film]');
+  const hero = document.querySelector<HTMLElement>('[data-hero]');
 
   // deterministic field so the sky looks the same on every visit and resize
   let seed = 1337;
@@ -60,7 +60,7 @@ export function initSky(reduced: boolean): (() => void) | null {
 
   const visible = () => {
     if (html.dataset.theme !== 'dark') return false;
-    if (hero) { const b = hero.getBoundingClientRect().bottom; if (b >= innerHeight - 1) return false; } // pinned film covers the screen
+    if (hero) { const b = hero.getBoundingClientRect().bottom; if (b >= innerHeight - 1) return false; } // pinned hero covers the screen
     return true;
   };
 

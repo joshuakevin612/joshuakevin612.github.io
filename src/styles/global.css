@@ -39,7 +39,7 @@ html.has-cursor, html.has-cursor * { cursor: none !important; }
 /* nav */
 .nav { position: fixed; inset: 0 0 auto 0; z-index: 50; display: flex; justify-content: space-between; align-items: center; padding: 1.1rem var(--gutter); pointer-events: none; }
 .nav > * { pointer-events: auto; }
-/* project pages scroll long text under the fixed nav, so it gets a solid-ish bar there (the home film stays uncovered) */
+/* project pages scroll long text under the fixed nav, so it gets a solid-ish bar there (the home hero stays uncovered) */
 body:has(.proj) .nav { background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 .logo { font-weight: 800; font-size: 1.5rem; letter-spacing: -.06em; display: inline-block; }
 .logo span { color: var(--accent); }
@@ -81,7 +81,7 @@ html[data-pre] .preloader { display: grid; }
 .pre__k { color: var(--accent); animation-delay: .12s !important; }
 .pre__count { position: absolute; left: var(--gutter); bottom: var(--gutter); font-weight: 700; font-size: var(--fs-xxl); line-height: .8; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
 .pre__count sup { font-size: .28em; letter-spacing: 0; vertical-align: top; margin-left: .15em; color: var(--text-2); font-weight: 500; }
-.pre__frames { position: absolute; right: var(--gutter); bottom: var(--gutter); font-variant-numeric: tabular-nums; }
+.pre__step { position: absolute; right: var(--gutter); bottom: var(--gutter); font-variant-numeric: tabular-nums; }
 .pre__ring, .pre__sat { animation: pre-in 1.2s cubic-bezier(.16,1,.3,1) both; }
 .preloader.is-done .pre__ticks { animation-duration: 6s; }
 @keyframes pre-spin { to { transform: rotate(360deg); } }
@@ -103,7 +103,7 @@ html[data-theme='dark'] .sky { opacity: 1; }
   background: radial-gradient(ellipse 62% 58% at 38% 66%, color-mix(in srgb, var(--bg) 42%, transparent) 0%, color-mix(in srgb, var(--bg) 22%, transparent) 45%, transparent 75%); }
 .beat[data-beat='1']::before { background: radial-gradient(ellipse 66% 62% at 36% 68%, color-mix(in srgb, var(--bg) 74%, transparent) 0%, color-mix(in srgb, var(--bg) 46%, transparent) 42%, transparent 76%); }
 .beat:not([data-beat='1']) { visibility: hidden; }
-html.film-live body { transition: none; }
+html.hero-live body { transition: none; }
 .beat h1 { font-size: var(--fs-xxl); line-height: .88; letter-spacing: -.05em; font-weight: 700; }
 .beat h2 { font-size: var(--fs-xl); line-height: .95; letter-spacing: -.04em; font-weight: 700; max-width: 14ch; }
 .beat p { max-width: 38ch; }
@@ -111,9 +111,10 @@ html.film-live body { transition: none; }
 .beat .row { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: end; }
 .char { display: inline-block; will-change: transform; }
 .hint { position: absolute; right: var(--gutter); top: 50%; writing-mode: vertical-rl; color: var(--text-2); }
-html.reduced .hero { height: 100svh; }
-html.reduced .beat:not([data-beat='1']) { display: none; }
-html.reduced .hint { display: none; }
+html.reduced .hero, html.hero-static .hero { height: 100svh; }
+html.reduced .beat:not([data-beat='1']), html.hero-static .beat:not([data-beat='1']) { display: none; }
+html.reduced .hint, html.hero-static .hint { display: none; }
+html.hero-static .hero canvas { display: none; }
 
 /* intro */
 .intro { padding: clamp(6rem, 18vh, 14rem) var(--gutter) clamp(4rem, 10vh, 8rem); }

@@ -2,7 +2,7 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { SplitText } from 'gsap/SplitText';
 import Lenis from 'lenis';
-import { initFilm, setThemeProgress, heroProgress } from './film';
+import { initHero, setThemeProgress, heroProgress } from './hero';
 import { initWork } from './work';
 import { initNext } from './next';
 import { initSky } from './sky';
@@ -22,7 +22,7 @@ const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector
 const $$ = <T extends Element = HTMLElement>(s: string) => Array.from(document.querySelectorAll<T>(s));
 const on = (t: EventTarget, ev: string, fn: any, o?: any) => { t.addEventListener(ev, fn, o); disposers.push(() => t.removeEventListener(ev, fn, o)); };
 
-// A reload starts at the top (the film is meant to be watched from its first frame). Astro's router restores the old
+// A reload starts at the top (the hero is meant to be watched from its first beat). Astro's router restores the old
 // offset from history.state before this module runs, so clear that too. Back/forward keeps its position.
 const navType = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type;
 if (navType === 'reload' && !location.hash) {
@@ -39,22 +39,22 @@ async function init() {
   const root = document.documentElement;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
-  const isHome = !!$('[data-film]');
+  const isHome = !!$('[data-hero]');
   root.classList.toggle('reduced', reduced);
   root.dataset.theme = isHome && !reduced ? 'light' : 'dark';
   if (!isHome) root.removeAttribute('data-pre');
   window.scrollTo(0, isHome ? window.scrollY : 0);
 
   ctx = gsap.context(() => {});
-  // Theme derives from the scroll offset on load / jumps / back-nav; once the film runs it drives the blend from its damped progress.
-  const heroEl = $('[data-film]');
+  // Theme derives from the scroll offset on load / jumps / back-nav; once the hero runs it drives the blend from its damped progress.
+  const heroEl = $('[data-hero]');
   if (heroEl && !reduced) setThemeProgress(heroProgress(heroEl));
   const add = (fn: () => void) => ctx!.add(fn);
 
   // Lenis <-> ScrollTrigger
   if (!reduced) {
     // Light smoothing only (time constant ~67 ms, dt-corrected in Lenis 1.3): it turns wheel notches into a continuous
-    // scroll, while the film playhead (film.ts, PLAYHEAD_T95) supplies the long glide. Stacking a heavy Lenis lerp on top
+    // scroll, while the hero playhead (hero.ts, PLAYHEAD_T95) supplies the long glide. Stacking a heavy Lenis lerp on top
     // of the playhead spring would add ~0.6 s of lag and feel like mush.
     lenis = new Lenis({ lerp: 0.25, wheelMultiplier: 0.95 });
     if (import.meta.env.DEV) (window as any).__lenis = lenis;
@@ -194,9 +194,9 @@ async function init() {
   { const d = initWork({ lenis, reduced, add }); if (d) disposers.push(d); }
   { const d = initNext(reduced, add); if (d) disposers.push(d); }
 
-  // film
+  // hero
   if (isHome) {
-    const d = await initFilm({ lenis, reduced, add });
+    const d = await initHero({ lenis, reduced, add });
     if (dead()) { d?.(); return; }
     if (d) disposers.push(d);
   }

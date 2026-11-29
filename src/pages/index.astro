@@ -2,7 +2,6 @@
 import { getCollection } from 'astro:content';
 import { getImage, Image } from 'astro:assets';
 import Layout from '../layouts/Layout.astro';
-import filmMeta from '../data/film.json';
 
 const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order);
 const items = await Promise.all(projects.map(async (p) => ({
@@ -36,12 +35,12 @@ const kinds = ['Full-stack web apps', 'Machine learning', 'Simulators', 'Hackath
       <div class="pre__mark" data-pre-mark><span class="pre__j">J</span><span class="pre__k">K</span></div>
     </div>
     <div class="pre__count" data-pre-fade><span data-pre-count>0</span><sup>%</sup></div>
-    <div class="pre__frames mono" data-pre-fade><span class="dim">Film frames</span> <span data-pre-frames>{`${"0".padStart(String(filmMeta.count).length, "0")} / ${filmMeta.count}`}</span></div>
+    <div class="pre__step mono" data-pre-fade><span class="dim">Building</span> <span data-pre-step>Scene</span></div>
   </div>
 
-  <section class="hero" data-film aria-label="Introduction">
+  <section class="hero" data-hero aria-label="Introduction">
     <div class="hero__sticky">
-      <canvas data-film-canvas aria-hidden="true"></canvas>
+      <canvas data-hero-canvas aria-hidden="true"></canvas>
       <div class="beat" data-beat="1">
         <div class="row">
           <h1 data-hero-title>Joshua Kevin</h1>

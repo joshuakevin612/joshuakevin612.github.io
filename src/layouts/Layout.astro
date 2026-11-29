@@ -6,7 +6,7 @@ import '@fontsource-variable/bricolage-grotesque/opsz.css';
 import '@fontsource/dm-mono/latin-400.css';
 import '@fontsource/dm-mono/latin-500.css';
 interface Props { title: string; description?: string; theme?: 'light' | 'dark'; image?: string; imageAlt?: string; imageSize?: { width: number; height: number }; ogType?: 'website' | 'article'; noindex?: boolean; jsonLd?: object | object[]; }
-const { title, description = 'Joshua Kevin is a software developer who is just starting out, learning by building real projects.', theme = 'dark', image = '/og.png', imageAlt = 'A vermilion JK keycap on a black background, the Joshua Kevin logo', imageSize, ogType = 'website', noindex = false, jsonLd } = Astro.props;
+const { title, description = 'Joshua Kevin is a software developer who is just starting out, learning by building real projects.', theme = 'dark', image = '/og.png', imageAlt = 'Keycaps scattered on a black background, arranged to spell JK, the Joshua Kevin logo: the J in off-white keys, the K in vermilion', imageSize, ogType = 'website', noindex = false, jsonLd } = Astro.props;
 const ogSize = imageSize ?? (image === '/og.png' ? { width: 1200, height: 630 } : undefined);
 const ld = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : '';
 const gsc = import.meta.env.PUBLIC_GSC_VERIFICATION;

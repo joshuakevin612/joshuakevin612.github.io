@@ -7,8 +7,6 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "placeholder": "node scripts/placeholder-frames.mjs",
-    "frames": "node scripts/frames.mjs",
     "covers": "node scripts/placeholder-covers.mjs"
   },
   "dependencies": {
