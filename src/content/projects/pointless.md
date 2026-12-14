@@ -19,7 +19,7 @@ A lecturer says "take this, move it over there, and that cancels." A blind or lo
 
 ## The approach
 
-The app finds those unclear moments in a lecture's subtitles with plain word rules, with no AI involved, so the same input always gives the same result and each one shows the helper which rule picked it. The helper steps through them and types what was meant. The student then listens with browser speech, their own screen reader or on-screen text, can switch back to the original recording to compare, and can practise on equations like the worked sample.
+The app finds those unclear moments in a lecture's subtitles with plain word rules, with no AI involved, so the same input always gives the same result and each one shows the helper which rule picked it. The helper steps through them and types what was meant. The student then listens with browser speech, their own screen reader or on-screen text, can replay the last explained line, read the whole lecture as a page or switch back to the original recording to compare, and can practise on equations like the worked sample.
 
 ## Captions in the browser
 

@@ -6,6 +6,7 @@ role: "Team lead, in progress"
 stack: ["Python", "FastAPI", "Next.js", "TypeScript", "PostgreSQL", "SQLAlchemy", "Alembic", "Docker"]
 cover: ./veylith-hero.webp
 shot: ./veylith.webp
+live: "https://veylith-eta.vercel.app"
 repo: "https://github.com/joshuakevin612/Veylith"
 order: 13
 ---
