@@ -1,27 +1,34 @@
 ---
 title: GoMoto
-summary: "A motor insurance concept: a scroll-driven 3D Formula 1 landing page and a dashboard for policies and claims."
+summary: "Car insurance for Indian roads: a scroll-driven night drive, a dashboard for policies and claims, and 3D risk analytics."
 year: 2026
 role: "Solo developer"
-stack: ["TypeScript", "React", "Three.js", "React Three Fiber", "Tailwind CSS", "Recharts", "Vite"]
+stack: ["TypeScript", "React", "Three.js", "React Three Fiber", "Tailwind CSS", "Vite", "Node.js"]
 cover: ./gomoto-hero.webp
 shot: ./gomoto.webp
+live: "https://joshuakevin612.github.io/GoMoto/"
 repo: "https://github.com/joshuakevin612/GoMoto"
 order: 18
 ---
 
-GoMoto is a front-end concept for motor insurance with a racing theme. It has two halves: a landing page that tells its story with a Formula 1 car as you scroll, and a dashboard for running the book of policies and claims.
+GoMoto is a front-end concept for car insurance in India, covering only cars from Indian makers. It has three parts: a landing page that tells its story as one night drive, a dashboard for running the book, and an analytics section that shows what each kind of driver, car and state costs to cover.
 
 ## The landing page
 
-Every animation is a pure function of scroll position, so scrolling back plays it in reverse. The car drives in, turns, comes apart into labelled pieces and then falls away into the closing banner. The downloaded model was one mesh split only by paint colour, so a script separates it into named parts such as the front wing, halo and wheels, and compresses it for the web.
+You scroll a Scorpio-N through street lamps, monsoon rain, fog and into dawn. Every movement is a pure function of scroll position, so scrolling back plays it in reverse. Partway through the car comes apart, and each piece is labelled with how often it turns up in a claim.
+
+## The analytics
+
+Everything is measured one way: claims paid per ₹100 of premium. People and cars stand on a dark stage under a light tinted by their risk, and the states are pits of grains on a map of India. The Matrix takes one state and compares age, gender and type of car as a single flowing surface, where height and colour are the cost. Groups with too few claims are marked as a rough guide.
 
 ## The dashboard
 
-An overview charts premium written against claims paid, with pages for policies, claims, vehicles, customers and reports. Policies and claims can be added, edited and deleted, and the forms check the rules: a claim has to fall inside its policy's dates, and a third-party policy only takes third-party claims.
+Customers are keyed by Aadhaar number and can own several policies, each covering one car. Policies and claims can be added, edited and deleted, the forms check the rules, and deletions can be undone.
+
+![The GoMoto dashboard overview, with a year of premium and claims](./gomoto-dashboard.webp)
 
 ## Under the hood
 
-There is no backend. The data is generated demo data, not real customers, and changes are saved in the browser's local storage.
+There is no backend, and none of the customers are real. A script generates the analytics data: 48,000 people, 63,558 policies and 13,586 claims, with patterns such as monsoon flooding planted in it. The sample Aadhaar numbers deliberately fail the official checksum. Dashboard edits are saved in the browser.
 
-The car model is "2026 Redbull RB22" by Tyler_Dave on Sketchfab, licensed CC BY 4.0.
+The car and people models are from Sketchfab under CC BY 4.0, credited inside the app.
