@@ -38,6 +38,28 @@ export function createLoginScreen(lite: boolean): LoginScreen {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
 
+  // the wallpaper: dark dunes with a vermilion sun behind them, painted once and copied in on every redraw
+  const paper = document.createElement('canvas'); paper.width = canvas.width; paper.height = canvas.height;
+  {
+    const g = paper.getContext('2d')!; g.scale(scale, scale);
+    const sky = g.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#17161C'); sky.addColorStop(0.45, '#4A2A2A'); sky.addColorStop(0.68, '#C4532C'); sky.addColorStop(0.8, '#F2A267');
+    g.fillStyle = sky; g.fillRect(0, 0, W, H);
+    const halo = g.createRadialGradient(905, 470, 20, 905, 470, 430);
+    halo.addColorStop(0, 'rgba(255,190,130,.85)'); halo.addColorStop(0.28, 'rgba(255,110,50,.4)'); halo.addColorStop(1, 'rgba(255,90,40,0)');
+    g.fillStyle = halo; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#FFD9B0'; g.beginPath(); g.arc(905, 470, 74, 0, Math.PI * 2); g.fill();
+    const dunes: Array<[number, number, number, string, string]> = [
+      [505, 34, 0.4, '#B5492A', '#6E2B1E'], [565, 48, 2.1, '#7E3120', '#3E1A17'], [640, 44, 4.0, '#4B1F1A', '#1E1012'], [715, 36, 5.6, '#25130F', '#0D0B0C'],
+    ];
+    for (const [y, amp, ph, top, low] of dunes) {
+      const f = g.createLinearGradient(0, y - amp, 0, y + 170); f.addColorStop(0, top); f.addColorStop(1, low);
+      g.fillStyle = f; g.beginPath(); g.moveTo(0, H);
+      for (let x = 0; x <= W; x += 8) g.lineTo(x, y + Math.sin(x * 0.0042 + ph) * amp + Math.sin(x * 0.0113 + ph * 2.3) * amp * 0.28);
+      g.lineTo(W, H); g.fill();
+    }
+  }
+
   // quantised state (NaN forces the first draw)
   const s = { user: NaN, pass: NaN, focus: NaN, caret: NaN, btn: NaN, view: NaN, bar: NaN, cover: NaN };
 
@@ -58,14 +80,17 @@ export function createLoginScreen(lite: boolean): LoginScreen {
 
   function draw() {
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    ctx.fillStyle = BG; ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(paper, 0, 0, W, H);
     const view = s.view / 16;                    // 0 login, 1 welcome
     if (view < 1) {
       ctx.globalAlpha = 1 - view;
+      // the sign-in card
+      rr(COL_X - 56, 96, COL + 112, 632, 30); ctx.fillStyle = 'rgba(14,13,15,.84)'; ctx.fill();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.stroke();
       // status bar
-      ctx.font = `500 16px ${MONO}`; ctx.fillStyle = DIM; ctx.textBaseline = 'middle';
-      ctx.textAlign = 'left'; ctx.fillText('JK—OS', 44, 44);
-      ctx.textAlign = 'right'; ctx.fillText('SUN 29 NOV   21:47', W - 44, 44);
+      ctx.font = `500 17px ${MONO}`; ctx.fillStyle = BONE; ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left'; ctx.fillText('JK-OS', 44, 44);
+      ctx.textAlign = 'right'; ctx.fillText('21:47', W - 44, 44);
       // avatar
       ctx.beginPath(); ctx.arc(CX, 196, 62, 0, Math.PI * 2); ctx.fillStyle = PANEL; ctx.fill();
       ctx.lineWidth = 1.5; ctx.strokeStyle = LINE; ctx.stroke();
@@ -91,7 +116,7 @@ export function createLoginScreen(lite: boolean): LoginScreen {
       }
       // button
       rr(COL_X, BTN_Y, COL, FIELD_H, 12);
-      ctx.fillStyle = s.btn ? ACCENT : '#232326'; ctx.fill();
+      ctx.fillStyle = s.btn ? ACCENT : '#2E2D31'; ctx.fill();
       ctx.font = `600 26px ${DISPLAY}`; ctx.textAlign = 'center';
       ctx.fillStyle = s.btn ? BG : DIM;
       ctx.fillText(s.btn ? 'Signing in…' : 'Sign in', CX, BTN_Y + FIELD_H / 2 + 1);
@@ -99,6 +124,7 @@ export function createLoginScreen(lite: boolean): LoginScreen {
       ctx.fillText('PRESS ENTER ↵', CX, BTN_Y + FIELD_H + 46);
     }
     if (view > 0) {
+      ctx.globalAlpha = view * 0.8; ctx.fillStyle = '#0E0D0F'; ctx.fillRect(0, 0, W, H);
       ctx.globalAlpha = view;
       ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = BONE;
       ctx.font = `600 62px ${DISPLAY}`;

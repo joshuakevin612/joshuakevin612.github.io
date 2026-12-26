@@ -1,4 +1,4 @@
-/** The hero's whole story as functions of one number: hero progress p (0..1, after the FILM_END mapping in hero.ts).
+/** The hero's whole story as functions of one number: hero progress p (0..1).
  *  Everything visible (camera, key presses, the login screen, the burst, the rain) is a pure function of p, plus a few
  *  idle motions driven by time, so scrubbing backwards and forwards always shows the same picture.
  *
@@ -12,8 +12,14 @@
  *   0.57–0.67  the vermilion JK keycap, the branding beat
  *   0.67–0.80  particle burst: the keycap shatters, swirls round the pointer, rises away
  *   0.78–0.95  keycap rain: keys fall and settle into the letters J K
- *   0.95–1.00  hold on the final shot
+ *   0.95–1.00  the final shot, still drifting
+ *   1.00–1+OUT the way out: the letters lift off into the stars while the next section scrolls up over them
  */
+
+// ------------------------------------------------------------------ scroll lengths, in screens (global.css .hero height = STORY + 1 + 1)
+export const STORY_SCREENS = 3;
+/** the way out is exactly one more screen of scrolling, in units of hero progress */
+export const OUT = 1 / STORY_SCREENS;
 
 export const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 export const smooth = (x: number) => { x = clamp01(x); return x * x * (3 - 2 * x); };
@@ -64,7 +70,7 @@ export const countTyped = (p: number, from: number, to: number) => {
 export const BRAND = { x: 0, y: 0, z: -150 };        // floor centre of the brand stage
 export const HERO_KEY_Y = 30;                         // the big keycap floats this high above that floor
 export const BURST_A = 0.67, BURST_B = 0.8;
-export const RAIN_A = 0.775, RAIN_B = 0.95;
+export const RAIN_A = 0.75, RAIN_B = 0.95;
 
 // ------------------------------------------------------------------ camera keyframes
 export type CamKey = { t: number; pos: [number, number, number]; look: [number, number, number]; fov: number; cover?: number };
@@ -76,11 +82,11 @@ const K = (t: number, pos: [number, number, number], look: [number, number, numb
 export function cameraKeys(diveNear: number): CamKey[] {
   const S = SCREEN;
   return [
-    K(0, [92, 66, 150], [0, 17, -12], 34, 120),
-    K(0.09, [84, 62, 140], [0, 17, -12], 34, 120),
-    K(0.2, [6, 54, 66], [0, 20, -10], 40, 66),
-    K(0.3, [0, 51, 60], [0, 21, -10], 41, 66),
-    K(0.4, [-3, 48, 55], [0, 22, -10], 43, 66),
+    K(0, [88, 62, 150], [2, 15, -12], 34, 120),
+    K(0.09, [76, 57, 138], [2, 16, -12], 34, 120),
+    K(0.2, [10, 47, 80], [0, 19, -8], 39, 66),
+    K(0.3, [2, 45, 75], [0, 19.5, -8], 39, 66),
+    K(0.4, [-5, 42, 69], [0, 21, -9], 39, 66),
     // the dive: framed on the screen, then the screen overfills the view before it goes black (diveNear = exact fill)
     K(0.455, [0, S.y, S.z + diveNear * 1.55], [0, S.y, S.z], 40),
     K(0.53, [0, S.y, S.z + diveNear * 0.9], [0, S.y, S.z], 40),
@@ -90,7 +96,9 @@ export function cameraKeys(diveNear: number): CamKey[] {
     K(0.665, [30, B.y + HERO_KEY_Y + 12, B.z + 42], [0, B.y + HERO_KEY_Y, B.z], 40, 60),
     K(0.78, [34, B.y + HERO_KEY_Y + 26, B.z + 70], [0, B.y + HERO_KEY_Y - 4, B.z], 42, 110),
     K(0.9, [4, B.y + 100, B.z + 76], [0, B.y, B.z + 1], 40, 108),
-    K(1, [0, B.y + 102, B.z + 78], [0, B.y, B.z + 3], 40, 112),
+    K(1, [0, B.y + 106, B.z + 84], [0, B.y, B.z + 5], 40, 114),
+    K(1 + OUT * 0.5, [0, B.y + 124, B.z + 128], [0, B.y + 4, B.z + 42], 42, 124),
+    K(1 + OUT, [0, B.y + 150, B.z + 190], [0, B.y + 12, B.z + 96], 44, 140),
   ];
 }
 

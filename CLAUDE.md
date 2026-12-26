@@ -2,7 +2,7 @@
 
 ## What this is
 
-Joshua Kevin's developer portfolio: a static Astro 7 site whose hero is a live, real-time Three.js scene scrubbed by scroll (a desk at dusk, a login typed on the keyboard, a dive through the monitor into a void where the vermilion JK keycap bursts and rains back as the letters J K), followed by an interactive WebGL project carousel. Motion is the product; treat smoothness and visual polish as requirements, not extras.
+Joshua Kevin's developer portfolio: a static Astro 7 site whose hero is a live, real-time Three.js scene scrubbed by scroll (a sunlit desk that turns to night, a login typed on the keyboard, a dive through the monitor into a void where the vermilion JK keycap bursts and rains back as the letters J K), followed by an interactive WebGL project carousel. Motion is the product; treat smoothness and visual polish as requirements, not extras.
 
 ## Commands
 
@@ -24,7 +24,7 @@ There are no tests and no linter. Verify changes with `npm run build` plus a loo
 
 ### The hero (`src/scripts/hero.ts` + `src/scripts/hero/`)
 
-One number drives the whole story: hero progress `p` (0..1). Everything visible is a pure function of `p`, plus a few idle motions on time (bob, caret blink, pointer sway), so scrubbing backwards and forwards always shows the same picture. Never add state that accumulates across frames.
+One number drives the whole story: hero progress `x`. 0..1 is the story (`p`), 1..1+`OUT` the way out, while the next section scrolls up over the final shot. Everything visible is a pure function of `x`, plus a few idle motions on time (bob, caret blink, pointer sway), so scrubbing backwards and forwards always shows the same picture. Never add state that accumulates across frames.
 
 - `hero/timeline.ts` is the single source of the story: beat boundaries, `BEATS` (caption windows), `THEME_A`/`THEME_B`, `NIGHT_*`/`WAKE_*`, `KEY_EVENTS`, `ENTER_AT`, `LOAD_*`, `SCREEN_BLACK_*`, `CROSS`, `BURST_*`, `RAIN_*`, the camera keyframes (`cameraKeys`), the J/K glyph grids and a seeded `rng` (burst and rain look the same on every visit). Retime the story there, not in `scene.ts`/`screen.ts`/`hero.ts`, and keep its header comment in sync.
 - Beats, in order (exact ranges in the header of `timeline.ts`):
@@ -37,10 +37,14 @@ One number drives the whole story: hero progress `p` (0..1). Everything visible 
   7. The vermilion JK keycap (the branding beat).
   8. Particle burst: the keycap shatters, swirls round the pointer, rises away.
   9. Keycap rain: keys fall and settle into the letters J K.
-  10. Hold on the final shot.
-- `hero/scene.ts`: `createHeroGL(canvas, { lite, onStep })` builds everything procedurally (no external assets) and resolves to `HeroGL { render(p, time, pointer), resize(w, h, dpr), dispose() }`. The build reports `onStep(fraction, label)` (fonts, desk, keyboard, lighting, keycap, rain, textures, shaders, warm-up) for the preloader. The room and the brand stage live in one scene; `setRoom` toggles them by `visible` as the camera crosses the screen plane. Stars in the void are Three.js `Points` in this file. Handles WebGL context loss/restore.
+  10. The final shot, still drifting.
+  11. Way out (`x` > 1): the letters lift off into the stars and the canvas fades to the page's own sky, while `.intro` (negative top margin in `global.css`) scrolls up over it. There is no dwell and no gate: the picture must never be still while the page scrolls, or the other way round.
+- `hero/scene.ts`: `createHeroGL(canvas, { lite, onStep })` resolves to `HeroGL { render(x, time, pointer), resize(w, h, dpr), dispose() }`. The keyboard, the void, the keycaps, the burst and the stars are procedural; the desk is loaded by `desk.ts`. The build reports `onStep(fraction, label)` for the preloader. The room and the brand stage live in one scene; `setRoom` toggles them by `visible` as the camera crosses the screen plane and swaps the reflection environment. Handles WebGL context loss/restore.
+- `hero/desk.ts`: loads `public/hero/desk.bin` and the lightmaps, and patches `MeshStandardMaterial` (`bake()`) so its diffuse light is a blend of three path-traced bakes: window (`day`), lamp and monitor (`screen`). `updateRoom` in `scene.ts` sets the weights. Live lights only add highlights in the room; there are no live shadows there. Glossy surfaces mirror the monitor by tracing one reflected ray to the screen plane.
+- `hero/post.ts`: HDR target with MSAA, bloom, ACES tone mapping, vignette, grain. Skipped in lite mode.
+- `scripts/desk/`: how those files are made, all our own work. `textures.py` (numpy, Pillow) makes the oak, felt, plaster and grain; `desk.py` (Blender 5+, Cycles) models the desk, exports `desk.bin` and bakes the light into `scripts/desk/out` (git-ignored); `pack.py` denoises and writes the webp lightmaps. After changing the model or lights: `blender -b --factory-startup -P scripts/desk/desk.py -- 512 bake scripts/desk/out`, then `python scripts/desk/pack.py`. `SCREEN`, the keycap shape, `KB_POS`/`KB_CASE` and `LIGHT_MAX` exist on both sides and must match.
 - `hero/screen.ts`: the monitor's login UI, a 2D canvas uploaded as a `CanvasTexture`, a function of `p` (and the caret blink).
-- `hero.ts` owns everything round the scene: scroll to `p` (the story completes at `HERO_END` of the pinned scroll and dwells on the final shot for the rest, so the damped playhead lands before the pin releases); one critically damped spring playhead (`PLAYHEAD_T95`, exact solution so frame-rate independent; it snaps to scroll until the intro finishes); the end gate (`holdAtEnd` and Lenis `virtualScroll`) that swallows wheel/touch input at the end of the hero until the playhead reaches 1 (the owner wants the story finished before the page moves on; nav-link jumps are never held); captions from `BEATS`; the theme blend; the nav logo grow-in over the final hold; the preloader; the fallbacks. Captions, theme and logo are driven by the same damped `p` as the picture, and DOM is written only when a quantised value changes. Dev builds expose `window.__hero` (`p`, `target`, `speed`, `gl`, `stats` with max/p95 frame time and ticks over 20 ms). Lenis `lerp` is deliberately light (0.25) because the spring supplies the glide. A reload always starts at the top (`main.ts` and an inline head script override Astro's scroll restore).
+- `hero.ts` owns everything round the scene: scroll to `x`; one critically damped spring playhead (`PLAYHEAD_T95`, exact solution so frame-rate independent) with a speed limit (`MAX_SPEED`, the same idea as GoMoto and Untl: a spun wheel plays the story briskly instead of tearing through it; it opens up when the page is far ahead, e.g. nav links and flung touch scrolls); the Lenis `virtualScroll` hook that fades wheel input as the page gets up to `LEAD` ahead of the picture, so the two stay together without ever hitting a wall; captions from `BEATS`; the theme blend; the nav logo grow-in; the preloader; the fallbacks; and lowering the pixel ratio in steps on a machine that cannot keep up. Captions, theme and logo are driven by the same damped progress as the picture, and DOM is written only when a quantised value changes. Dev builds expose `window.__hero` (`p`, `target`, `speed`, `storyPx`, `jump()`, `quality`, `gl`, `stats`). A reload always starts at the top (`main.ts` and an inline head script override Astro's scroll restore).
 
 Performance rules (the bar is "as smooth as oryzo.ai"; a hitch mid-scroll is a bug):
 
@@ -52,7 +56,7 @@ Performance rules (the bar is "as smooth as oryzo.ai"; a hitch mid-scroll is a b
 
 Colour contracts:
 
-- `scene.background` is set every frame to the exact sRGB lerp of the page's light and dark `--bg` over `THEME_A`..`THEME_B`, so the canvas edge never shows against the page. Change both if a theme colour changes (the token sets are mirrored in `hero.ts` and `scene.ts`).
+- The page's dark `--bg` (`#0B0B0C`) is laid under the picture in `post.ts` (`uFloor`) after tone mapping, so black in the scene is exactly the page's black. In lite mode it is `scene.background`. Change both if the token changes (the token sets are mirrored in `hero.ts` and `scene.ts`).
 - The screen's final black and the void behind it are exactly `#0B0B0C`, the dark `--bg`, so the dive and the hand-off to the dark page are seamless.
 
 The page's light-to-dark theme change is tied to the same timeline: `hero.ts` interpolates the theme CSS variables across `THEME_A`..`THEME_B` and flips `data-theme` at the midpoint, matching the room going dark (kept short: mid-blend text is hard to read).
@@ -71,7 +75,7 @@ State that depends on scroll (theme, carousel position) is derived from the curr
 
 The home preloader is switched on by an inline head script in `Layout.astro` (first load only, so no-JS visitors never get a stuck loading screen). Its 0–100 is the scene build's `onStep` fraction, and its label shows the current step, so the desk is shown only once everything is built, compiled and uploaded; the owner wants it fully loaded first. It never shows 100 early. If no step arrives for `PRELOAD_STALL` or the build passes `PRELOAD_CAP` (both in `hero.ts`), it finishes anyway and the hero falls back to `hero-static`. Its look and exit live in `preloader.ts`: always the dark palette, a 3D starfield canvas, an orbit ring whose vermilion arc is the real progress, then warp streaks and an iris that opens from the centre onto the first rendered frame of the scene (held on screen at least `MIN_SHOWN` so a cached load still plays the intro).
 
-The night sky: `sky.ts` draws a fixed canvas (`.sky` in `Layout.astro`, `z-index: -1`) behind every dark section, only while `data-theme` is dark and the pinned hero (`[data-hero]`) is not covering the screen. Inside the hero, the void's stars are Three.js points in `scene.ts`. Stars are white with faint cool/warm tints and soft glows on the brightest (owner's request, an exception to the no-gradient rule).
+The night sky: `sky.ts` draws (raw WebGL; a 2D canvas stalled the GPU for ~250 ms when first shown, right at the hero handoff) a fixed canvas (`.sky` in `Layout.astro`, `z-index: -1`) behind every dark section, only while `data-theme` is dark and the hero's canvas is not covering the screen (`heroState.out`). Inside the hero, the void's stars are Three.js points in `scene.ts`. Stars are white with faint cool/warm tints and soft glows on the brightest (owner's request, an exception to the no-gradient rule).
 
 ### The carousel (`work.ts`)
 
@@ -92,15 +96,15 @@ Each project has up to two 1600×1000 images:
 - `cover` → `<slug>-hero.webp`: what the carousel, the "Next project" strip and the OG image use. It is the app's own landing page where one exists, otherwise generated title art (abstract geometry in the site's token colours plus the project name, centred so it survives cropping).
 - `shot` → `<slug>.webp`: an in-app screenshot shown on the project page (`[slug].astro` uses `shot ?? cover`). The open transition cross-fades the cover into it, because both carry the same view-transition name.
 
-Which projects get title art instead of a landing-page capture is the owner's decision, not a judgement call: currently Clipfarm, NeuroVasc-X, DevHub, OS Simulators, Marine Debris, Veylith and anti-sans. Clipfarm deliberately has no `shot` (its real output shows other people's faces). Title art was rendered ad hoc in headless Chrome (no generator in the repo; `npm run covers` makes only title-less placeholders).
+Which projects get title art instead of a landing-page capture is the owner's decision, not a judgement call: currently Clipfarm, NeuroVasc-X, DevHub, OS Simulators, Marine Debris and anti-sans. Clipfarm deliberately has no `shot` (its real output shows other people's faces). Title art was rendered ad hoc in headless Chrome (no generator in the repo; `npm run covers` makes only title-less placeholders).
 
-There are twenty projects, each written from its GitHub repo under `github.com/joshuakevin612`. Clipfarm lives in `twitch.md`; `os-simulators.md` covers three small repos in one entry and embeds two extra screenshots in its body. Project copy must only claim what the repo backs up (Veylith is described as an unfinished scaffold because it is one). Roles were stated by the owner; projects marked "Solo developer" are ones whose repo has a single contributor.
+There are twenty projects, each written from its GitHub repo under `github.com/joshuakevin612`. Clipfarm lives in `twitch.md`; `os-simulators.md` covers three small repos in one entry and embeds two extra screenshots in its body. Project copy must only claim what the repo backs up. Roles were stated by the owner; projects marked "Solo developer" are ones whose repo has a single contributor.
 
 Project page titles are split by word then character in `main.ts` and shrunk until the longest word fits, so they wrap only between words on narrow screens.
 
 ### Scroll length and the About page
 
-How far the visitor scrolls before the contact section is set by two CSS heights in `global.css`: `.hero` (the pinned hero) and `.work--gl` (one screen plus 30svh per further project, capped at `WORK_SCROLL_CAP` = 5 in `index.astro`; page scroll walks only that many projects, the rest are reached by drag, arrow keys and clicks). The owner had these shortened; do not lengthen them without asking. The hero's beat timing is in progress units, so changing `.hero`'s height rescales the whole story.
+How far the visitor scrolls before the contact section is set by two CSS heights in `global.css`: `.hero` (`STORY_SCREENS` + 2 screens; the next section overlaps the last one, so the hero costs four screens of scrolling) and `.work--gl` (one screen plus 30svh per further project, capped at `WORK_SCROLL_CAP` = 5 in `index.astro`; page scroll walks only that many projects, the rest are reached by drag, arrow keys and clicks). The owner had these shortened; do not lengthen them without asking. The hero's beat timing is in progress units, so changing `.hero`'s height rescales the whole story.
 
 The home contact section's "Let's talk" links to `src/pages/about.astro` (bio, stack, email, GitHub, LinkedIn) rather than a `mailto:`. That page reuses the `.proj` article classes, so it gets the project-page title split and nav backing. The bio must only claim what the owner has stated. The phone number was removed from public pages at the owner's request; do not re-add it.
 

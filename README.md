@@ -11,7 +11,7 @@ npm run build      # static output in dist/
 npm run preview
 ```
 
-The home hero is a live Three.js scene scrubbed by scroll, built procedurally at load (no assets to generate):
+The home hero is a live Three.js scene scrubbed by scroll. The desk and its light are made in Blender by `scripts/desk` (see CLAUDE.md); the rest is built at load:
 `src/scripts/hero/timeline.ts` holds the story (beats, typing, camera keys), `hero/scene.ts` the scene, `hero/screen.ts`
 the monitor's login screen, and `src/scripts/hero.ts` the scroll mapping, captions, theme blend and preloader.
 `npm run covers` generates placeholder project covers for projects that have none.

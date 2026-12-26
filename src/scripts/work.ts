@@ -71,6 +71,9 @@ export function initWork({ lenis, reduced, add }: Opts): (() => void) | null {
   blank.needsUpdate = true;
   const textures: THREE.Texture[] = [];
   let disposed = false;
+  // Draws to make while still off screen: the first ones compile the shader and allocate the buffers (~250 ms of GPU stall),
+  // which would otherwise land exactly where the hero hands over to the page.
+  let warm = 2;
   const meshes = items.map((it, i) => {
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthTest: false, depthWrite: false,
@@ -85,6 +88,7 @@ export function initWork({ lenis, reduced, add }: Opts): (() => void) | null {
         textures[i] = t; t.anisotropy = 4;
         renderer.initTexture(t); // upload now, so the first frame a card comes into view does not hitch
         mat.uniforms.uTex.value = t; mat.uniforms.uImg.value = t.image.width / t.image.height;
+        warm = Math.max(warm, 1);
       });
     }
     return m;
@@ -285,7 +289,7 @@ export function initWork({ lenis, reduced, add }: Opts): (() => void) | null {
     if (scrollY !== lastY) { lastY = scrollY; lastInput = now; }
     const rc = section.getBoundingClientRect();
     visible = rc.bottom > 0 && rc.top < innerHeight;
-    if (!visible) { cur = target; return; }
+    if (!visible) { cur = target; if (warm > 0) { warm--; renderer.render(scene, cam); } return; }
     // at rest, settle on the nearest project by moving the offset (never the page scroll, so it cannot fight the user's scrolling)
     if (!dragging && !opening && N > 1 && now - lastInput > 180) {
       const r = Math.round(target);

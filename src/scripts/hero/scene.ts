@@ -1,29 +1,29 @@
-/** The real-time hero: one Three.js scene that tells the whole story as a pure function of hero progress p.
+/** The real-time hero: one Three.js scene that tells the whole story as a pure function of hero progress x: 0..1 is the
+ *  story (p in timeline.ts), 1..1+OUT the way out, while the next section scrolls up over it.
  *  The desk and its login screen, the dive through the glass, the JK keycap, its burst into particles and the keycap
  *  rain that spells JK all live in one scene; the room is hidden (visible=false) once the camera is through the screen.
  *  Nothing is added or removed after ready() and no light or shadow flag changes, so no shader ever compiles mid-scroll.
  *  render() allocates nothing. */
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
 import {
-  KEY_EVENTS, THEME_A, THEME_B, NIGHT_A, NIGHT_B, SCREEN, CROSS, BRAND, HERO_KEY_Y, BURST_A, BURST_B, RAIN_A, RAIN_B,
+  KEY_EVENTS, NIGHT_A, NIGHT_B, SCREEN, CROSS, SCREEN_BLACK_A, SCREEN_BLACK_B, BRAND, HERO_KEY_Y, BURST_A, BURST_B, RAIN_A, RAIN_B, OUT,
   GLYPH_J, GLYPH_K, cameraKeys, pressCurve, rng, lin, mix, smooth, smoother, clamp01,
 } from './timeline';
 import { createLoginScreen } from './screen';
+import { loadDesk, KB_POS, type DeskLight } from './desk';
+import { createPost, type Post } from './post';
 
 export interface HeroGL {
-  /** draw the scene for hero progress p; time in seconds; pointer in -1..1 (x right, y down), already smoothed */
-  render(p: number, time: number, pointer: { x: number; y: number }): void;
+  /** draw the scene for hero progress x (0..1 story, up to 1+OUT leaving); time in seconds; pointer in -1..1 (x right, y down), already smoothed */
+  render(x: number, time: number, pointer: { x: number; y: number }): void;
   resize(width: number, height: number, dpr: number): void;
   dispose(): void;
 }
 
 // ------------------------------------------------------------------ palette (sRGB hex; vermilion is the only saturated colour)
-const ACCENT = 0xFF4A1C, BONE = 0xECE8DF, CAP_ALPHA = 0xE6E1D4, CAP_MOD = 0xC9C4B6, INK = 0x4B473F, CASE = 0x202226;
-const WALL = 0xE9E4DA, DESK = 0xB3ACA1, FLOOR = 0x8C857B;
-const BG_LIGHT = [0xF2 / 255, 0xEE / 255, 0xE6 / 255], BG_DARK = [0x0B / 255, 0x0B / 255, 0x0C / 255];
+const ACCENT = 0xFF4A1C, BONE = 0xECE8DF, CAP_ALPHA = 0xE6E1D4, CAP_MOD = 0xC9C4B6, INK = 0x3A372F;
+const BG_DARK = [0x0B / 255, 0x0B / 255, 0x0C / 255];
 const ACCENT_LINEAR = 'vec3(1.0, 0.0685, 0.0116)';
 const DISPLAY = "'Bricolage Grotesque Variable', 'Helvetica Neue', Arial, sans-serif";
 const MONO = "'DM Mono', ui-monospace, Consolas, monospace";
@@ -33,13 +33,12 @@ const PITCH = 1.905;
 const CAP = { hx0: 0.9, hz0: 0.9, hx1: 0.64, hz1: 0.68, h: 0.82, bev: 0.13, r0: 0.3, r1: 0.2, dish: 0.035 };
 const LEG = 1.22;                  // legend plane size on a 1u top face
 const PLATE_Y = 1.15;              // keycaps sit this high inside the keyboard case
-const KB_Z = 0;                    // keyboard centre on the desk
 
 /** A tapered keycap with rounded corners, a rounded top edge and a shallow dish, as one indexed geometry.
  *  Vertices with x != 0 are pushed outwards by the per-instance `aWide` in the shader to make wide keys without
  *  stretching the corners (only the dish centre sits at x = 0). */
-function keycapGeometry(bottom: boolean) {
-  const SEG = 5, PER = 4 * (SEG + 1);
+function keycapGeometry(bottom: boolean, SEG = 5, BEV = 5) {
+  const PER = 4 * (SEG + 1);
   const pos: number[] = [], idx: number[] = [];
   const ring = (hx: number, hz: number, r: number, y: number) => {
     const start = pos.length / 3;
@@ -63,8 +62,8 @@ function keycapGeometry(bottom: boolean) {
   const { hx0, hz0, hx1, hz1, h, bev, r0, r1, dish } = CAP;
   rings.push(ring(hx0, hz0, r0, 0));
   rings.push(ring(mix(hx0, hx1 + bev, 0.5), mix(hz0, hz1 + bev, 0.5), mix(r0, r1 + bev, 0.5), (h - bev) * 0.5));
-  for (let k = 0; k <= 5; k++) {
-    const a = (k / 5) * Math.PI / 2, c = Math.cos(a);
+  for (let k = 0; k <= BEV; k++) {
+    const a = (k / BEV) * Math.PI / 2, c = Math.cos(a);
     rings.push(ring(hx1 + bev * c, hz1 + bev * c, r1 + bev * c * 0.6, h - bev + bev * Math.sin(a)));
   }
   for (const s of [0.7, 0.4]) rings.push(ring(hx1 * s, hz1 * s, r1 * s, h - dish * (1 - s * s)));
@@ -103,7 +102,7 @@ const ROWS: KeyDef[][] = [
 ];
 
 // ------------------------------------------------------------------ legend atlas: 8x8 cells of white glyphs
-const ATLAS_N = 8, CELL = 128;
+const ATLAS_N = 8, CELL = 192;
 function buildAtlas() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = ATLAS_N * CELL;
@@ -117,11 +116,11 @@ function buildAtlas() {
     const col = n % ATLAS_N, row = Math.floor(n / ATLAS_N); n++;
     const x = col * CELL, y = row * CELL;
     if (small) {
-      ctx.font = `500 21px ${MONO}`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-      ctx.fillText(label, x + 12, y + 14);
+      ctx.font = `500 31px ${MONO}`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillText(label, x + 18, y + 21);
     } else {
-      ctx.font = `600 62px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(label, x + CELL / 2, y + CELL / 2 + 3);
+      ctx.font = `600 93px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, x + CELL / 2, y + CELL / 2 + 4);
     }
     const cell: [number, number] = [col, ATLAS_N - 1 - row];   // uv cell (flipY: canvas row 0 is the top)
     cells.set(key, cell);
@@ -133,20 +132,17 @@ function buildAtlas() {
   return { tex, add, canvas };
 }
 
-function legendMaterial(atlas: THREE.Texture) {
-  const m = new THREE.MeshStandardMaterial({
-    map: atlas, transparent: true, depthWrite: false, roughness: 0.6,
-    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-  });
-  m.onBeforeCompile = (sh) => {
+const legendMaterial = (atlas: THREE.Texture) => new THREE.MeshStandardMaterial({
+  map: atlas, transparent: true, depthWrite: false, roughness: 0.6,
+  polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+});
+function legendPatch(sh: { vertexShader: string; fragmentShader: string }) {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 aCell;\nattribute float aGlow;\nvarying float vGlow;')
       .replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv = (uv + aCell) / ${ATLAS_N}.0;\nvGlow = aGlow;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vGlow;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += ${ACCENT_LINEAR} * 4.0 * vGlow;`);
-  };
-  return m;
 }
 
 // ------------------------------------------------------------------ shaders
@@ -183,7 +179,11 @@ void main() {
   float r = length(gl_PointCoord - 0.5) * 2.0;
   if (r > 1.0) discard;
   float core = 1.0 - smoothstep(0.55, 1.0, r);
-  gl_FragColor = vec4(vColor * (0.9 + 0.35 * (1.0 - r)), core * vA);
+  vec3 c = vColor * (0.9 + 0.35 * (1.0 - r));
+  #ifdef HDR
+    c = pow(c, vec3(2.2)) * 1.7;   // the colours are display values; post.ts expects light
+  #endif
+  gl_FragColor = vec4(c, core * vA);
 }`;
 const STAR_VS = /* glsl */`
 uniform float uTime, uDpr, uFade;
@@ -224,6 +224,28 @@ function heroPose(p: number, time: number, pos: THREE.Vector3, q: THREE.Quaterni
   return pos;
 }
 
+// ------------------------------------------------------------------ what shiny things reflect: softboxes in the dark, blurred by PMREM
+type Panel = [w: number, h: number, pos: [number, number, number], colour: number, power: number];
+function environment(pmrem: THREE.PMREMGenerator, base: number, panels: Panel[]) {
+  const env = new THREE.Scene(); env.background = new THREE.Color(base);
+  const geo = new THREE.PlaneGeometry(1, 1);
+  const mats = panels.map(([w, h, pos, colour, power]) => {
+    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(power), side: THREE.DoubleSide });
+    const q = new THREE.Mesh(geo, mat); q.scale.set(w, h, 1); q.position.set(...pos); q.lookAt(0, 0, 0); env.add(q);
+    return mat;
+  });
+  const rt = pmrem.fromScene(env, 0.02, 0.1, 100);
+  geo.dispose(); mats.forEach((m) => m.dispose());
+  return rt;
+}
+const ROOM_PANELS: Panel[] = [
+  [2.4, 5, [-9, 3.4, 5], 0xFFEBD2, 9], [2.4, 5, [-10, 3.4, 1.8], 0xFFEBD2, 9],       // the window, in two panes
+  [14, 9, [0, 9, 3], 0xF4F1EA, 0.9], [18, 8, [0, 1, 12], 0xD9D2C6, 0.45],              // ceiling and the room behind the viewer
+];
+const STAGE_PANELS: Panel[] = [
+  [5, 9, [-9, 7, 5], 0xFFF6EC, 7], [2, 11, [10, 3, 2], 0xDCE6FF, 5], [10, 3, [0, 10, -6], 0xFFE9D2, 4], [12, 5, [0, -3, 11], 0xFFFFFF, 0.35],
+];
+
 // ------------------------------------------------------------------ factory
 export async function createHeroGL(
   canvas: HTMLCanvasElement,
@@ -253,80 +275,34 @@ export async function createHeroGL(
   } catch { /* fall back to system fonts */ }
 
   const scene = new THREE.Scene();
-  const bg = new THREE.Color(); bg.setRGB(BG_LIGHT[0], BG_LIGHT[1], BG_LIGHT[2], THREE.SRGBColorSpace);
+  const bg = new THREE.Color(); if (lite) bg.setRGB(BG_DARK[0], BG_DARK[1], BG_DARK[2], THREE.SRGBColorSpace); else bg.setRGB(0, 0, 0);   // post.ts lays the page's black under the picture
   scene.background = bg;
   const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.2, 1600);
   const textures: THREE.Texture[] = [];
 
-  // ================================================================ the room
+  // ================================================================ the room: modelled and lit in Blender, see desk.ts
   await step(0.1, 'Building the desk');
   const room = new THREE.Group(); scene.add(room);
   const std = (color: number, roughness = 0.7, extra: THREE.MeshStandardMaterialParameters = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness, metalness: 0, ...extra });
-  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = room, cast = true, recv = true) => {
-    const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = recv; parent.add(m); return m;
-  };
-
-  const wall = add(new THREE.PlaneGeometry(900, 500), std(WALL, 0.95), 0, 120, -49, room, false, true);
-  void wall;
-  const floor = add(new THREE.PlaneGeometry(900, 700), std(FLOOR, 0.9), 0, -76, 150, room, false, true);
-  floor.rotation.x = -Math.PI / 2;
-  const deskMat = std(DESK, 0.55);
-  add(new RoundedBoxGeometry(180, 3, 80, 2, 0.6), deskMat, 0, -1.5, -9);
-  const legMat = std(0x34353A, 0.5, { metalness: 0.3 });
-  for (const [x, z] of [[-84, -44], [84, -44], [-84, 26], [84, 26]]) add(new THREE.BoxGeometry(3.5, 73, 3.5), legMat, x, -39.5, z);
-
-  // monitor
-  const bodyMat = std(0x1B1C1F, 0.45, { metalness: 0.2 });
   const S = SCREEN;
-  add(new RoundedBoxGeometry(S.w + 1.4, S.h + 2.6, 1.4, 3, 0.45), bodyMat, S.x, S.y - 0.6, S.z - 0.72);
-  add(new RoundedBoxGeometry(30, 20, 3.2, 3, 1.2), bodyMat, S.x, S.y + 1, S.z - 2.6);
-  add(new RoundedBoxGeometry(5, S.y - 4, 2.4, 2, 0.8), bodyMat, S.x, (S.y - 4) / 2, S.z - 5.2);
-  add(new RoundedBoxGeometry(24, 1.1, 17, 3, 0.5), bodyMat, S.x, 0.55, S.z - 3.5);
   const screen = createLoginScreen(lite); textures.push(screen.texture);
-  const screenMat = new THREE.MeshBasicMaterial({ map: screen.texture, toneMapped: false });
-  add(new THREE.PlaneGeometry(S.w, S.h), screenMat, S.x, S.y, S.z, room, false, false);
-
-  // props
-  const ceramic = std(0xD8D3C8, 0.35);
-  const mugPts = [[0, 0], [3.9, 0], [4.2, 0.4], [4.2, 9.4], [3.8, 9.6], [3.7, 9.2], [3.7, 1.2], [0, 1.2]].map(([x, y]) => new THREE.Vector2(x, y));
-  const mug = new THREE.Group(); mug.position.set(38, 0, -2); mug.rotation.y = -0.6; room.add(mug);
-  add(new THREE.LatheGeometry(mugPts, 40), ceramic, 0, 0, 0, mug);
-  const handle = add(new THREE.TorusGeometry(2.4, 0.55, 12, 24, Math.PI), ceramic, 4.1, 5, 0, mug);
-  handle.rotation.z = -Math.PI / 2;
-  add(new THREE.CircleGeometry(3.7, 32).rotateX(-Math.PI / 2), std(0x2B2119, 0.2), 0, 8.2, 0, mug, false, false);
-
-  const book = new THREE.Group(); book.position.set(-36, 0, 8); book.rotation.y = 0.22; room.add(book);
-  add(new RoundedBoxGeometry(15, 1.2, 21, 2, 0.3), std(0x3B3D41, 0.8), 0, 0.6, 0, book);
-  add(new THREE.BoxGeometry(14.2, 0.9, 20.4), std(0xE4DFD4, 0.9), 0.3, 0.6, 0, book);
-  const pen = add(new THREE.CylinderGeometry(0.42, 0.42, 14, 16), std(0x1E1F22, 0.35, { metalness: 0.4 }), 9.5, 0.45, 0, book);
-  pen.rotation.x = Math.PI / 2; pen.rotation.z = 0.1;
-
-  const padMat = std(0x2A2B2F, 0.95);
-  add(new RoundedBoxGeometry(24, 0.35, 20, 2, 0.17), padMat, 30, 0.18, 10);
-  const mouse = add(new THREE.SphereGeometry(1, 32, 16), std(0x1F2023, 0.4), 30, 0.35, 11);
-  mouse.scale.set(3.1, 1.9, 5.4); mouse.rotation.y = -0.12;
-
-  // desk lamp
-  const lampMat = std(0x2C2D31, 0.35, { metalness: 0.5 });
-  const lamp = new THREE.Group(); lamp.position.set(-50, 0, -30); lamp.rotation.y = 0.5; room.add(lamp);
-  add(new THREE.CylinderGeometry(6.5, 7, 1.6, 40), lampMat, 0, 0.8, 0, lamp);
-  add(new THREE.CylinderGeometry(0.55, 0.55, 42, 12), lampMat, 0, 22, 0, lamp);
-  const arm = add(new THREE.CylinderGeometry(0.5, 0.5, 20, 12), lampMat, 0, 43, 9, lamp);
-  arm.rotation.x = Math.PI / 2 - 0.25;
-  const shade = add(new THREE.CylinderGeometry(2.2, 7.5, 9, 40, 1, true), std(0x2C2D31, 0.5, { metalness: 0.4, side: THREE.DoubleSide }), 0, 40, 19, lamp);
-  shade.rotation.x = 0.35;
-  const bulbMat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xFFE2B8, emissiveIntensity: 0, roughness: 1 });
-  const bulb = add(new THREE.SphereGeometry(2.1, 24, 12), bulbMat, 0, 37.2, 20.2, lamp, false, false);
-  void bulb;
+  let files = 0;
+  const desk = await loadDesk({
+    base: import.meta.env.BASE_URL.replace(/\/?$/, '/'), lite, aniso: lite ? 4 : Math.min(16, renderer.capabilities.getMaxAnisotropy()), screenMap: screen.texture,
+    onFile: () => { files++; opts.onStep?.(0.1 + 0.22 * Math.min(1, files / 14), 'Building the desk'); },
+  });
+  textures.push(...desk.textures);
+  room.add(desk.group);
+  const screenMat = new THREE.MeshPhysicalMaterial({ color: 0x030304, roughness: 0.13, emissive: 0xffffff, emissiveMap: screen.texture, emissiveIntensity: 1.15 });
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(S.w, S.h), screenMat); panel.position.set(S.x, S.y, S.z); room.add(panel);
+  const bulbMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(2.3, 24, 16), bulbMat); bulb.position.copy(desk.bulb); room.add(bulb);
 
   // ================================================================ the keyboard
-  await step(0.22, 'Building the keyboard');
+  await step(0.34, 'Building the keyboard');
   const atlas = buildAtlas(); textures.push(atlas.tex);
-  const kb = new THREE.Group(); kb.position.set(0, 0.3, KB_Z); kb.rotation.x = 0.055; kb.scale.setScalar(1.15); room.add(kb);
-  const caseW = 15 * PITCH + 1.5, caseD = 5 * PITCH + 1.5;
-  add(new RoundedBoxGeometry(caseW, 1.5, caseD, 3, 0.5), std(CASE, 0.5), 0, 0.75, 0, kb);
-  add(new THREE.BoxGeometry(caseW - 1.1, 0.4, caseD - 1.1), std(0x16171A, 0.8), 0, 1.0, 0, kb, false, true);
+  const kb = new THREE.Group(); kb.position.set(KB_POS.x, KB_POS.y, KB_POS.z); kb.rotation.x = KB_POS.tilt; kb.scale.setScalar(KB_POS.scale); room.add(kb);
 
   type Key = { x: number; z: number; w: number; def: KeyDef; leg: number };
   const keys: Key[] = [];
@@ -337,7 +313,9 @@ export async function createHeroGL(
       cum += def.w;
     }
   });
-  const capMat = std(0xffffff, 0.62);
+  const kbCapMat = std(0xffffff, 0.56);
+  desk.bake(kbCapMat, 'keys', { surface: 'grain', extra: widenPatch, key: 'cap' });
+  const capMat = std(0xffffff, 0.5);
   capMat.onBeforeCompile = widenPatch;
   const capDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   capDepth.onBeforeCompile = widenPatch;
@@ -346,8 +324,7 @@ export async function createHeroGL(
   const wide = new Float32Array(keys.length);
   keys.forEach((k, i) => { wide[i] = (k.w - 1) * PITCH / 2; });
   kbCapGeo.setAttribute('aWide', new THREE.InstancedBufferAttribute(wide, 1));
-  const caps = new THREE.InstancedMesh(kbCapGeo, capMat, keys.length);
-  caps.customDepthMaterial = capDepth; caps.castShadow = true; caps.receiveShadow = true;
+  const caps = new THREE.InstancedMesh(kbCapGeo, kbCapMat, keys.length);
   const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _c = new THREE.Color();
   const cAlpha = new THREE.Color(CAP_ALPHA), cMod = new THREE.Color(CAP_MOD), cAccent = new THREE.Color(ACCENT);
   const cInk = new THREE.Color(INK), cBone = new THREE.Color(BONE);
@@ -364,8 +341,9 @@ export async function createHeroGL(
   legGeo.setAttribute('aCell', new THREE.InstancedBufferAttribute(legCells, 2));
   const glowAttr = new THREE.InstancedBufferAttribute(legGlow, 1); glowAttr.setUsage(THREE.DynamicDrawUsage);
   legGeo.setAttribute('aGlow', glowAttr);
-  const legMat2 = legendMaterial(atlas.tex);
-  const legends = new THREE.InstancedMesh(legGeo, legMat2, legKeys.length);
+  const legMat2 = legendMaterial(atlas.tex); legMat2.onBeforeCompile = legendPatch;
+  const kbLegMat = legendMaterial(atlas.tex); desk.bake(kbLegMat, 'keys', { extra: legendPatch, key: 'legend' });
+  const legends = new THREE.InstancedMesh(legGeo, kbLegMat, legKeys.length);
   const legX = (k: Key) => k.w > 1.01 ? k.x - k.w * PITCH / 2 + (PITCH / 2 - CAP.hx1) + LEG / 2 - 0.04 : k.x;
   legKeys.forEach((k, i) => {
     _m.makeTranslation(legX(k), PLATE_Y + CAP.h + 0.004, k.z); legends.setMatrixAt(i, _m);
@@ -380,7 +358,7 @@ export async function createHeroGL(
   const pressNow = new Float32Array(keys.length), pressLast = new Float32Array(keys.length).fill(-1);
 
   // ================================================================ lights (all live in the scene root, so hiding the room never changes the light count)
-  await step(0.36, 'Lighting the room');
+  await step(0.42, 'Lighting the room');
   const hemi = new THREE.HemisphereLight(0xFFF8EE, 0xB5AC9E, 1.2); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xFFF1DE, 2.4);
   sun.castShadow = true;
@@ -389,14 +367,9 @@ export async function createHeroGL(
   scene.add(sun); scene.add(sun.target);
   const lampLight = new THREE.PointLight(0xFFD8A8, 0, 0, 2); scene.add(lampLight);
   const glowLight = new THREE.PointLight(0xD5DBE6, 0, 0, 2); scene.add(glowLight);
-  const LAMP_POS = new THREE.Vector3(); bulb.getWorldPosition(LAMP_POS); lamp.updateMatrixWorld(true); bulb.getWorldPosition(LAMP_POS);
-  LAMP_POS.y -= 2.5;
 
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const roomEnv = new RoomEnvironment();
-  let envRT = pmrem.fromScene(roomEnv, 0.04);
-  scene.environment = envRT.texture;
-  scene.environmentIntensity = 0.4;
+  let roomEnv = environment(pmrem, 0x1A1918, ROOM_PANELS), stageEnv = environment(pmrem, 0x050506, STAGE_PANELS);
 
   const setShadowFrame = (brand: boolean) => {
     const c = sun.shadow.camera;
@@ -404,15 +377,16 @@ export async function createHeroGL(
     c.left = -e; c.right = e; c.top = brand ? 75 : 95; c.bottom = brand ? -75 : -70; c.near = 1; c.far = 420;
     c.updateProjectionMatrix();
     if (brand) { sun.target.position.set(BRAND.x, BRAND.y, BRAND.z); sun.position.set(BRAND.x - 55, BRAND.y + 140, BRAND.z + 70); }
-    else { sun.target.position.set(0, 0, -16); sun.position.set(-95, 150, 110); }
+    else { sun.target.position.copy(desk.sunTo); sun.position.copy(desk.sunFrom); }
     sun.target.updateMatrixWorld();
   };
   setShadowFrame(false);
+  scene.environment = roomEnv.texture;
 
   // ================================================================ the brand stage
   await step(0.5, 'Carving the keycap');
   const stage = new THREE.Group(); scene.add(stage);
-  const catcher = new THREE.Mesh(new THREE.PlaneGeometry(500, 500).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ color: 0x000000, opacity: 0.4 }));
+  const catcher = new THREE.Mesh(new THREE.PlaneGeometry(500, 500).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ color: 0x000000, opacity: 0.4, depthWrite: false }));
   catcher.position.set(BRAND.x, BRAND.y, BRAND.z); catcher.receiveShadow = true; catcher.visible = !lite; stage.add(catcher);
 
   // the JK legend
@@ -425,8 +399,8 @@ export async function createHeroGL(
   }
   const jkTex = new THREE.CanvasTexture(jkCanvas); jkTex.colorSpace = THREE.SRGBColorSpace; jkTex.anisotropy = 8; textures.push(jkTex);
 
-  const heroGeo = keycapGeometry(true);
-  const heroMat = new THREE.MeshPhysicalMaterial({ color: ACCENT, roughness: 0.34, clearcoat: 0.5, clearcoatRoughness: 0.3, transparent: true });
+  const heroGeo = keycapGeometry(true, 16, 14);
+  const heroMat = new THREE.MeshPhysicalMaterial({ color: ACCENT, roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.22, transparent: true });
   const hero = new THREE.Mesh(heroGeo, heroMat); hero.castShadow = true; hero.scale.setScalar(HERO_S);
   const heroLegMat = new THREE.MeshStandardMaterial({ color: BONE, map: jkTex, transparent: true, depthWrite: false, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const heroLeg = new THREE.Mesh(new THREE.PlaneGeometry(1.26, 1.26).rotateX(-Math.PI / 2), heroLegMat);
@@ -482,7 +456,7 @@ export async function createHeroGL(
   burstGeo.setAttribute('aColor', new THREE.BufferAttribute(pCol, 3));
   burstGeo.setAttribute('aRnd', new THREE.BufferAttribute(pRnd, 4));
   const burstMat = new THREE.ShaderMaterial({
-    vertexShader: BURST_VS, fragmentShader: BURST_FS, transparent: true, depthWrite: false,
+    vertexShader: BURST_VS, fragmentShader: BURST_FS, defines: lite ? {} : { HDR: 1 }, transparent: true, depthWrite: false,
     uniforms: {
       uT: { value: 0 }, uTime: { value: 0 }, uPx: { value: 800 }, uFade: { value: 1 },
       uCenter: { value: BURST_CENTRE.clone() }, uPointer: { value: new THREE.Vector3(0, -999, 0) },
@@ -522,7 +496,7 @@ export async function createHeroGL(
   // kind: 0 bone, 1 grey (modifier), 2 vermilion. The letters echo the nav logo "J<accent>K</accent>": every J key bone,
   // every K key vermilion, both blank so the glyph reads as one shape. The loose keys keep random legends (they say
   // "keycaps") and land well outside the letters' box, mostly at the frame edges, so nothing crowds the glyph.
-  type Drop = { x: number; z: number; yaw: number; h0: number; dx: number; dz: number; land: number; fall: number; ax: THREE.Vector3; tumble: number; kind: number; blank: boolean };
+  type Drop = { x: number; z: number; yaw: number; h0: number; dx: number; dz: number; land: number; fall: number; ax: THREE.Vector3; tumble: number; kind: number; blank: boolean; up: number; late: number };
   const drops: Drop[] = [];
   {
     const r = rng(23);
@@ -538,7 +512,7 @@ export async function createHeroGL(
         h0: 85 + r() * 55, dx: (r() - 0.5) * 14, dz: (r() - 0.5) * 14,
         land: RAIN_A + 0.04 + (rank / (n - 1)) * span + (r() - 0.5) * 0.01, fall: 0.038 + r() * 0.012,
         ax: new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize(), tumble: 2.5 + r() * 4,
-        kind: letter === 1 ? 2 : 0, blank: true,
+        kind: letter === 1 ? 2 : 0, blank: true, up: r(), late: r(),
       });
     });
     // loose keys: [x, z] resting spots relative to the stage centre. The letters fill x +-40, z +-25; these sit at
@@ -554,7 +528,7 @@ export async function createHeroGL(
         h0: 85 + r() * 55, dx: (r() - 0.5) * 18, dz: (r() - 0.5) * 18,
         land: RAIN_A + 0.03 + r() * (RAIN_B - RAIN_A - 0.06), fall: 0.036 + r() * 0.014,
         ax: new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize(), tumble: 3 + r() * 5,
-        kind: r() < 0.4 ? 1 : 0, blank: false,
+        kind: r() < 0.4 ? 1 : 0, blank: false, up: r(), late: r(),
       });
     }
   }
@@ -584,6 +558,8 @@ export async function createHeroGL(
   const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _sc = new THREE.Vector3(RS, RS, RS);
   const _wob = new THREE.Vector3();
   atlas.tex.needsUpdate = true;
+
+  const post: Post | null = lite ? null : createPost(renderer, scene, camera, BG_DARK);
 
   // ================================================================ camera path (rebuilt on resize: cover + diveNear depend on aspect)
   const FOV_CAP = 75, DIVE_FOV = 40;
@@ -624,7 +600,7 @@ export async function createHeroGL(
   const cam = new Float64Array(7);
   let seg = 0;
   function evalPath(p: number) {
-    p = clamp01(p);
+    p = Math.max(0, Math.min(1 + OUT, p));
     while (seg > 0 && p < kt[seg]) seg--;
     while (seg < nK - 2 && p > kt[seg + 1]) seg++;
     const h = kt[seg + 1] - kt[seg], s = clamp01((p - kt[seg]) / h);
@@ -635,34 +611,41 @@ export async function createHeroGL(
   }
 
   // ================================================================ state
-  let width = 1, height = 1, lost = false, disposed = false, inRoom = true, lastBg = -1, lastRain = -1;
+  let width = 1, height = 1, lost = false, disposed = false, inRoom = true, lastRain = -1;
   const _look = new THREE.Vector3(), _right = new THREE.Vector3(), _up = new THREE.Vector3(), _fwd = new THREE.Vector3();
   const _ndc = new THREE.Vector2(), ray = new THREE.Raycaster(), plane = new THREE.Plane();
-  const sunDay = new THREE.Color(0xFFF1DE), sunDusk = new THREE.Color(0xFFB27A);
-  const skyDay = new THREE.Color(0xFFF8EE), skyNight = new THREE.Color(0x8D97AD), gndDay = new THREE.Color(0xB5AC9E), gndNight = new THREE.Color(0x2E2B28);
+  const skyNight = new THREE.Color(0x8D97AD), white = new THREE.Color(1, 1, 1), moon = new THREE.Color(0.0032, 0.0056, 0.0115), warm = new THREE.Color(0xFFD9A6);
+  const light: DeskLight = { day: new THREE.Color(), lamp: new THREE.Color(), screen: new THREE.Color(), mirror: 0 };
+  const shot = { exposure: 1, bloom: 0.3, vignette: 0 };
   const heroPos = new THREE.Vector3(), heroQ = new THREE.Quaternion();
 
   function setRoom(on: boolean) {
     inRoom = on;
     room.visible = on; stage.visible = !on; stars.visible = !on;
     setShadowFrame(!on);
-    if (on) { lampLight.position.copy(LAMP_POS); glowLight.position.set(S.x, S.y - 6, S.z + 16); }
+    scene.environment = (on ? roomEnv : stageEnv).texture;
+    if (on) lampLight.position.copy(desk.bulb);
     else { lampLight.position.set(BRAND.x + 30, BRAND.y + 62, BRAND.z - 45); glowLight.position.set(BRAND.x - 45, BRAND.y + 28, BRAND.z + 40); }
     lampLight.color.setHex(on ? 0xFFD8A8 : 0xFFE6CC); glowLight.color.setHex(on ? 0xD5DBE6 : 0xCAD2E2);
   }
   setRoom(true);
 
   function updateRoom(p: number, time: number) {
-    const night = smooth(lin(p, NIGHT_A, NIGHT_B));
-    hemi.intensity = mix(1.25, 0.1, night);
-    hemi.color.copy(skyDay).lerp(skyNight, night); hemi.groundColor.copy(gndDay).lerp(gndNight, night);
-    sun.intensity = 2.6 * (1 - smooth(lin(p, NIGHT_A + 0.01, NIGHT_B)));
-    sun.color.copy(sunDay).lerp(sunDusk, smooth(lin(p, NIGHT_A - 0.02, NIGHT_B - 0.02)));
-    const lampOn = smooth(lin(p, 0.058, 0.072));
-    lampLight.intensity = lampOn * 1800;
-    bulbMat.emissiveIntensity = lampOn * 3;
-    glowLight.intensity = screen.glow(p) * 900;
-    scene.environmentIntensity = mix(0.42, 0.07, night);
+    const night = smooth(lin(p, NIGHT_A, NIGHT_B)), lampOn = smooth(lin(p, 0.05, 0.075)), glow = screen.glow(p);
+    light.day.copy(white).lerp(moon, Math.pow(night, 0.6));
+    light.lamp.setScalar(lampOn * 0.62);
+    light.screen.setRGB(1.0, 0.72, 0.62).multiplyScalar(glow * 0.62);
+    light.mirror = glow * 1.15;
+    desk.setLight(light);
+    // the live lights only make highlights here: desk.ts drops their diffuse part, the bakes have it
+    hemi.intensity = 0; glowLight.intensity = 0;
+    sun.intensity = 2.4 * (1 - night); sun.color.setHex(0xFFDDB4);
+    lampLight.intensity = lampOn * 1500;
+    bulbMat.color.copy(warm).multiplyScalar(lampOn * 7 + (1 - night) * 0.5);
+    scene.environmentIntensity = mix(0.5, 0.05, night);
+    screenMat.specularIntensity = 1 - lin(p, SCREEN_BLACK_A - 0.05, SCREEN_BLACK_A);   // the glass must end exactly black
+    shot.exposure = mix(0.74, 1.25, night); shot.bloom = mix(0.035, 0.4, night);
+    shot.vignette = mix(0.18, 0.55, night) * (1 - lin(p, SCREEN_BLACK_A, SCREEN_BLACK_B));
 
     screen.update(p, time);
 
@@ -693,12 +676,13 @@ export async function createHeroGL(
     }
   }
 
-  function updateStage(p: number, time: number, pointer: { x: number; y: number }) {
+  function updateStage(p: number, out: number, time: number, pointer: { x: number; y: number }) {
+    shot.exposure = 0.95; shot.bloom = 0.12; shot.vignette = 0.3 * lin(p, CROSS, 0.62) * (1 - lin(out, 0, 0.5));
     const rise = smooth(lin(p, CROSS + 0.004, 0.605));
     hemi.intensity = 0.14 * rise; hemi.color.copy(skyNight); hemi.groundColor.setHex(0x0B0B0C);
-    sun.intensity = 3.0 * rise; sun.color.setHex(0xFFF4E8);
-    lampLight.intensity = 5200 * rise; glowLight.intensity = 2600 * rise;
-    scene.environmentIntensity = 0.32 * rise;
+    sun.intensity = 2.1 * rise; sun.color.setHex(0xFFF4E8);
+    lampLight.intensity = 3400 * rise; glowLight.intensity = 1100 * rise;
+    scene.environmentIntensity = 0.5 * rise;
     starMat.uniforms.uFade.value = lin(p, CROSS, CROSS + 0.03);
     starMat.uniforms.uTime.value = time;
 
@@ -728,8 +712,9 @@ export async function createHeroGL(
     // rain
     const rainOn = p > RAIN_A;
     rain.visible = rainLeg.visible = rainOn;
-    if (rainOn && p !== lastRain) {
-      lastRain = p;
+    const x = p + out;
+    if (rainOn && x !== lastRain) {
+      lastRain = x;
       for (let i = 0; i < NR; i++) {
         const d = drops[i], start = d.land - d.fall;
         if (p < start) { rain.setMatrixAt(i, ZERO); rainLeg.setMatrixAt(i, ZERO); continue; }
@@ -743,6 +728,13 @@ export async function createHeroGL(
           _wob.set(d.ax.z, 0, -d.ax.x).normalize();
           _q2.setFromAxisAngle(_wob, 0.16 * Math.exp(-4 * u) * Math.sin(u * 15) * (1 - u)); _q.premultiply(_q2);
         }
+        // leaving: gravity lets go, and the letters come apart into the sky
+        const f = lin(out, 0.02 + d.late * 0.22, 1);
+        if (f > 0) {
+          const e = f * f * (2 - f);
+          _p.x += (d.x - BRAND.x) * e * 0.7 + d.dx * e * 1.5; _p.y += e * (24 + 62 * d.up); _p.z += (d.z - BRAND.z) * e * 0.5 - e * 26 * d.late;
+          _q2.setFromAxisAngle(d.ax, e * d.tumble * 0.7); _q.premultiply(_q2);
+        }
         _m.compose(_p, _q, _sc); rain.setMatrixAt(i, _m);
         if (d.blank) rainLeg.setMatrixAt(i, ZERO);
         else { _m2.multiplyMatrices(_m, legOffset); rainLeg.setMatrixAt(i, _m2); }
@@ -751,10 +743,11 @@ export async function createHeroGL(
     }
   }
 
-  function render(p: number, time: number, pointer: { x: number; y: number }) {
+  function render(x: number, time: number, pointer: { x: number; y: number }) {
     if (lost || disposed) return;
+    const p = clamp01(x), out = clamp01((x - 1) / OUT);
     // camera
-    evalPath(p);
+    evalPath(x);
     camera.position.set(cam[0], cam[1], cam[2]); _look.set(cam[3], cam[4], cam[5]);
     if (camera.fov !== cam[6]) { camera.fov = cam[6]; camera.updateProjectionMatrix(); }
     const amp = 2.2 * (1 - smooth(lin(p, 0.41, 0.45))) + 3.2 * smooth(lin(p, CROSS + 0.01, 0.6));
@@ -766,19 +759,13 @@ export async function createHeroGL(
     }
     camera.lookAt(_look);
 
-    const nowRoom = camera.position.z > S.z + 0.5;
+    const nowRoom = p < 0.6 && camera.position.z > S.z + 0.5;   // on the way out the camera backs up past that plane again
     if (nowRoom !== inRoom) setRoom(nowRoom);
 
-    // page background, the exact sRGB lerp of the two theme colours
-    const tb = smooth((p - THEME_A) / (THEME_B - THEME_A));
-    if (tb !== lastBg) {
-      lastBg = tb;
-      bg.setRGB(mix(BG_LIGHT[0], BG_DARK[0], tb), mix(BG_LIGHT[1], BG_DARK[1], tb), mix(BG_LIGHT[2], BG_DARK[2], tb), THREE.SRGBColorSpace);
-    }
-
-    if (inRoom) updateRoom(p, time); else updateStage(p, time, pointer);
+    if (inRoom) updateRoom(p, time); else updateStage(p, out, time, pointer);
     burstMat.uniforms.uPx.value = (height * renderer.getPixelRatio()) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
-    renderer.render(scene, camera);
+    if (post) post.render(time, shot);
+    else { renderer.toneMappingExposure = shot.exposure; renderer.render(scene, camera); }
   }
 
   function resize(w: number, h: number, dpr: number) {
@@ -786,6 +773,7 @@ export async function createHeroGL(
     const pr = Math.min(dpr, lite ? 1.5 : 2);
     renderer.setPixelRatio(pr);
     renderer.setSize(width, height, false);
+    post?.resize(width, height, pr);
     camera.aspect = width / height; camera.updateProjectionMatrix();
     starMat.uniforms.uDpr.value = pr;
     buildPath(); lastRain = -1;
@@ -794,9 +782,11 @@ export async function createHeroGL(
   // ================================================================ context loss
   const onLost = (e: Event) => { e.preventDefault(); lost = true; };
   const onRestored = () => {
-    envRT.dispose(); envRT = pmrem.fromScene(roomEnv, 0.04); scene.environment = envRT.texture;
+    roomEnv.dispose(); stageEnv.dispose();
+    roomEnv = environment(pmrem, 0x1A1918, ROOM_PANELS); stageEnv = environment(pmrem, 0x050506, STAGE_PANELS);
+    scene.environment = (inRoom ? roomEnv : stageEnv).texture;
     for (const t of textures) t.needsUpdate = true;
-    pressLast.fill(-1); lastBg = -1; lastRain = -1;
+    pressLast.fill(-1); lastRain = -1;
     lost = false;
   };
   canvas.addEventListener('webglcontextlost', onLost, false);
@@ -807,16 +797,19 @@ export async function createHeroGL(
   resize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight, window.devicePixelRatio || 1);
   screen.update(0.3, 0);
   for (const t of textures) renderer.initTexture(t);
-  renderer.initTexture(envRT.texture);
 
   await step(0.8, 'Compiling shaders');
   room.visible = stage.visible = stars.visible = burst.visible = rain.visible = rainLeg.visible = heroHolder.visible = true;
   evalPath(0); camera.position.set(cam[0], cam[1], cam[2]); camera.lookAt(cam[3], cam[4], cam[5]);
+  // post.ts draws into an HDR target, and a program is specific to the kind of target it is compiled for
+  const probe = post ? new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }) : null;
+  renderer.setRenderTarget(probe);
   await renderer.compileAsync(scene, camera);
   await step(0.92, 'Warming up');
   // one real frame with everything on (shadow-depth programs and buffers are created on first draw)
   renderer.render(scene, camera);
-  setShadowFrame(true); renderer.render(scene, camera);
+  setShadowFrame(true); scene.environment = stageEnv.texture; renderer.render(scene, camera);
+  renderer.setRenderTarget(null); probe?.dispose();
   inRoom = false; setRoom(true);
   render(0, 0, { x: 0, y: 0 });
   await step(1, 'Ready');
@@ -837,7 +830,8 @@ export async function createHeroGL(
     capDepth.dispose();
     (caps as THREE.InstancedMesh).dispose(); legends.dispose(); rain.dispose(); rainLeg.dispose();
     screen.dispose(); atlas.tex.dispose(); jkTex.dispose();
-    envRT.dispose(); pmrem.dispose();
+    for (const t of textures) t.dispose();
+    post?.dispose(); roomEnv.dispose(); stageEnv.dispose(); pmrem.dispose();
     sun.shadow.map?.dispose(); sun.dispose(); lampLight.dispose(); glowLight.dispose(); hemi.dispose();
     renderer.dispose();
     renderer.forceContextLoss();

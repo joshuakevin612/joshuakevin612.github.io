@@ -9,3 +9,6 @@ dist
 .env
 .env.*
 !.env.example
+
+scripts/desk/out/
+__pycache__/
